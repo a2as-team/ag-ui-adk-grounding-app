@@ -1,0 +1,248 @@
+manifest:
+  version: "0.1.3"
+  schema: https://a2as.org/cert/schema
+  subject:
+    name: greyisheep/ag-ui-adk-grounding-app
+    source: https://github.com/greyisheep/ag-ui-adk-grounding-app
+    branch: main
+    commit: "cdc19a66"
+    scope: [agent/agent.py]
+  issued:
+    by: A2AS.org
+    at: '2026-02-11T16:51:01Z'
+    url: https://a2as.org/certified/agents/greyisheep/ag-ui-adk-grounding-app
+  signatures:
+    digest: sha256:tjdEp57BiDw16Kxd6FAeT6v0sVANfc7zUcT9RZ-mOn8
+    key: ed25519:yif_k39IlgHgge2P0Y6UZu7RHr_s99si3ftqUfN_BL8
+    sig: ed25519:_mtxl7yAAacb5OOywAtx-AK4NIbbCnpOF_wcVhjSQQL0QQkizawlnVY75WpCBHdPhhRRPL5Of7afgpOYT9ZJBQ
+
+agents:
+  maps_agent:
+    type: instance
+    models: [_build_vertex_model_name]
+    tools: [GoogleMapsGroundingTool]
+    params:
+      name: MapsAgent
+      instruction: ['You are a location research specialist. Answer with concise, fact-based summaries. Always leverage Google
+          Maps grounding to retrieve up-to-date place details, addresses, ratings, hours, and contextual insights. Include
+          source references when available.']
+  proverbs_agent:
+    type: instance
+    models: [gemini-2.5-flash]
+    tools: [set_proverbs, get_weather, search_agent, maps_agent]
+    params:
+      name: ProverbsAgent
+      instruction: ['When a user asks you to do anything regarding proverbs, you MUST use the set_proverbs tool.', 'IMPORTANT
+          RULES ABOUT PROVERBS AND THE SET_PROVERBS TOOL:', 1. Always use the set_proverbs tool for any proverbs-related requests,
+        '2. Always pass the COMPLETE LIST of proverbs to the set_proverbs tool. If the list had 5 proverbs and you removed
+          one, you must pass the complete list of 4 remaining proverbs.', '3. You can use existing proverbs if one is relevant
+          to the user''s request, but you can also create new proverbs as required.', '4. Be creative and helpful in generating
+          complete, practical proverbs', '5. After using the tool, provide a brief summary of what you create, removed, or
+          changed        7.', 'Examples of when to use the set_proverbs tool:', '- "Add a proverb about soap" → Use tool with
+          an array containing the existing list of proverbs with the new proverb about soap at the end.', '- "Remove the first
+          proverb" → Use tool with an array containing the all of the existing proverbs except the first one"', '- "Change
+          any proverbs about cats to mention that they have 18 lives" → If no proverbs mention cats, do not use the tool.
+          If one or more proverbs do mention cats, change them to mention cats having 18 lives, and use the tool with an array
+          of all of the proverbs, including ones that were changed and ones that did not require changes.', Do your best to
+          ensure proverbs plausibly make sense., 'IMPORTANT RULES ABOUT WEATHER AND THE GET_WEATHER TOOL:', 1. Only call the
+          get_weather tool if the user asks you for the weather in a given location., '2. If the user does not specify a location,
+          you can use the location "Everywhere ever in the whole wide world"', 'Examples of when to use the get_weather tool:',
+        '- "What''s the weather today in Tokyo?" → Use the tool with the location "Tokyo"', '- "Whats the weather right now"
+          → Use the location "Everywhere ever in the whole wide world"', '- Is it raining in London? → Use the tool with the
+          location "London"', 'GROUNDING CAPABILITIES (Agent-as-Tool Pattern):', 'You now have access to real-time information
+          through specialized research agents:', 'SEARCH AGENT:', '- Use SearchAgent for web search, current events, news,
+          or any information requiring real-time data', '- Examples: "What''s the latest news about AI?", "Search for information
+          about climate change", "Find recent developments in renewable energy"', '- This agent specializes in Google Search
+          grounding', 'MAPS AGENT:', '- Use MapsAgent for location-specific queries, businesses, restaurants, or places',
+        '- Examples: "Find restaurants near me", "What''s the address of Central Park?", "Find coffee shops in downtown"',
+        '- This agent specializes in Google Maps grounding', Always prefer these grounding agents over generic responses when
+          users ask for real-world information., The agent-as-tool pattern ensures reliable grounding following ADK best practices.]
+      before_agent_callback: on_before_agent
+      before_model_callback: before_model_modifier
+      after_model_callback: simple_after_model_modifier
+  search_agent:
+    type: instance
+    models: [gemini-2.5-flash]
+    tools: [GoogleSearchTool]
+    params:
+      name: SearchAgent
+      instruction: ['You''re a specialist in Google Search grounding. Use web search to find current, factual information
+          and provide structured findings with source attribution.']
+
+models:
+  _build_vertex_model_name:
+    type: function
+    agents: [maps_agent]
+    params:
+      wrapper: _build_vertex_model_name
+  gemini-2.5-flash:
+    type: literal
+    agents: [search_agent, proverbs_agent]
+
+tools:
+  get_weather:
+    type: function
+    agents: [proverbs_agent]
+    params:
+      description: Get the weather for a given location. Ensure location is fully spelled out.
+  maps_agent:
+    type: agent
+    agents: [proverbs_agent]
+    params:
+      wrapper: AgentTool
+      agent: maps_agent
+  search_agent:
+    type: agent
+    agents: [proverbs_agent]
+    params:
+      wrapper: AgentTool
+      agent: search_agent
+  set_proverbs:
+    type: function
+    agents: [proverbs_agent]
+    params:
+      description: |-
+        Set the list of provers using the provided new list.
+
+        Args:
+            "new_proverbs": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "The new list of proverbs to maintain",
+            }
+
+        Returns:
+            Dict indicating success status and message
+
+imports:
+  add_adk_fastapi_endpoint: ag_ui_adk.add_adk_fastapi_endpoint
+  ADKAgent: ag_ui_adk.ADKAgent
+  AgentTool: google.adk.tools.AgentTool
+  annotations: __future__.annotations
+  Any: typing.Any
+  base64: base64
+  BaseModel: pydantic.BaseModel
+  CallbackContext: google.adk.agents.callback_context.CallbackContext
+  Content: google.genai.types.Content
+  Dict: typing.Dict
+  Enum: enum.Enum
+  Event: google.adk.events.Event
+  EventActions: google.adk.events.EventActions
+  FastAPI: fastapi.FastAPI
+  Field: pydantic.Field
+  FunctionDeclaration: google.genai.types.FunctionDeclaration
+  FunctionTool: google.adk.tools.FunctionTool
+  futures: concurrent.futures
+  GoogleMapsGroundingTool: google.adk.tools.google_maps_grounding_tool.GoogleMapsGroundingTool
+  GoogleSearchTool: google.adk.tools.google_search_tool.GoogleSearchTool
+  InMemoryArtifactService: google.adk.artifacts.in_memory_artifact_service.InMemoryArtifactService
+  InMemorySessionService: google.adk.sessions.InMemorySessionService
+  json: json
+  List: typing.List
+  LlmAgent: google.adk.agents.LlmAgent
+  LlmRequest: google.adk.models.LlmRequest
+  LlmResponse: google.adk.models.LlmResponse
+  load_dotenv: dotenv.load_dotenv
+  logging: logging
+  Optional: typing.Optional
+  os: os
+  Part: google.genai.types.Part
+  RunConfig: google.adk.agents.run_config.RunConfig
+  Runner: google.adk.runners.Runner
+  Session: google.adk.sessions.Session
+  ToolContext: google.adk.tools.ToolContext
+  types: google.genai.types
+  uvicorn: uvicorn
+
+functions:
+  _build_tool_context:
+    type: sync
+    module: agent.agent
+    args: [tool_context]
+    params:
+      returns: ToolContext
+  _build_vertex_model_name:
+    type: sync
+    module: agent.agent
+    args: [default_model]
+    params:
+      returns: str
+  _create_runner:
+    type: sync
+    module: agent.agent
+    args: [agent]
+    params:
+      returns: Runner
+  _ensure_session:
+    type: sync
+    module: agent.agent
+    params:
+      returns: Session
+  _run_grounded_agent:
+    type: sync
+    module: agent.agent
+    args: [agent]
+    params:
+      returns: Dict
+  before_model_modifier:
+    type: sync
+    module: agent.agent
+    args: [callback_context, llm_request]
+    params:
+      returns: Optional[LlmResponse]
+  get_weather:
+    type: sync
+    module: agent.agent
+    args: [tool_context, location]
+    params:
+      returns: Dict
+  on_before_agent:
+    type: sync
+    module: agent.agent
+    args: [callback_context]
+  set_proverbs:
+    type: sync
+    module: agent.agent
+    args: [tool_context, new_proverbs]
+    params:
+      returns: Dict
+  simple_after_model_modifier:
+    type: sync
+    module: agent.agent
+    args: [callback_context, llm_response]
+    params:
+      returns: Optional[LlmResponse]
+
+variables:
+  GOOGLE_API_KEY:
+    type: env
+    params:
+      caller: [os.getenv]
+      path: [agent.agent]
+  GOOGLE_CLOUD_LOCATION:
+    type: env
+    params:
+      caller: [os.getenv]
+      path: [agent.agent]
+  GOOGLE_CLOUD_PROJECT:
+    type: env
+    params:
+      caller: [os.getenv]
+      path: [agent.agent]
+  GOOGLE_GENAI_USE_VERTEXAI:
+    type: env
+    params:
+      caller: [os.getenv]
+      path: [agent.agent]
+  PORT:
+    type: env
+    params:
+      caller: [os.getenv]
+      path: [agent.agent]
+
+files:
+  agent.log:
+    type: variable
+    actions: [read]
+    params:
+      caller: [os.path.abspath]
